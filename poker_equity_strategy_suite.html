@@ -1,0 +1,1953 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GTO & Equilab Studio Pro - Poker Analytics & Equity Calculator</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Phosphor Icons for poker UI cues -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              bg: '#0B0F17',
+              panel: '#131B2A',
+              card: '#1B263B',
+              border: '#2A3B53',
+              accent: '#10B981',
+              neonBlue: '#38BDF8',
+              gold: '#F59E0B',
+              ruby: '#EF4444',
+              purple: '#A855F7'
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Custom Scrollbar for professional analytical UI */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0b0f17; }
+    ::-webkit-scrollbar-thumb { background: #2a3b53; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3b506e; }
+
+    /* Range Matrix Grid Custom Transitions */
+    .range-cell {
+      aspect-ratio: 1 / 1;
+      font-size: 0.68rem;
+      user-select: none;
+      transition: all 0.12s ease;
+    }
+    @media (min-width: 640px) {
+      .range-cell { font-size: 0.78rem; }
+    }
+    .range-pair { background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.35); color: #fbbf24; }
+    .range-suited { background: rgba(56, 189, 248, 0.12); border-color: rgba(56, 189, 248, 0.35); color: #7dd3fc; }
+    .range-offsuit { background: rgba(148, 163, 184, 0.08); border-color: rgba(148, 163, 184, 0.25); color: #cbd5e1; }
+    .range-selected {
+      background: linear-gradient(135deg, #059669 0%, #10b981 100%) !important;
+      color: #ffffff !important;
+      font-weight: 700 !important;
+      border-color: #34d399 !important;
+      box-shadow: 0 0 8px rgba(16, 185, 129, 0.45);
+    }
+
+    /* Playing Card Badges */
+    .card-spade { color: #0284c7; background: #0f172a; border-color: #1e293b; }
+    .card-heart { color: #ef4444; background: #261114; border-color: #451a1a; }
+    .card-diamond { color: #3b82f6; background: #0c1a2e; border-color: #1d3356; }
+    .card-club { color: #10b981; background: #062016; border-color: #0d4a34; }
+
+    /* Pulsing & Indicators */
+    .glow-accent { box-shadow: 0 0 15px rgba(16, 185, 129, 0.25); }
+  </style>
+</head>
+<body class="bg-brand-bg text-slate-200 font-sans min-h-screen flex flex-col antialiased selection:bg-brand-accent selection:text-black">
+
+  <header class="border-b border-brand-border bg-brand-panel/95 backdrop-blur sticky top-0 z-40 px-4 py-3">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-500/20 text-black font-extrabold text-xl">
+          ♠
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-white tracking-wide flex items-center gap-2">
+            GTO Equilab & Strategy Lab
+            <span class="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">Pro v3.2</span>
+          </h1>
+          <p class="text-xs text-slate-400 hidden sm:block">Calculadora de Equidade Multiway, Ranges 13x13, Flopzilla & ICMizer MTT</p>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex items-center gap-1.5 bg-brand-bg/80 p-1 rounded-xl border border-brand-border overflow-x-auto text-xs font-semibold">
+        <button onclick="switchTab('equityTab')" id="tab-equityTab" class="tab-btn px-3 py-1.5 rounded-lg bg-brand-card text-emerald-400 border border-emerald-500/40 shadow">
+          <i class="ph ph-chart-pie-slice mr-1"></i> Equilab & Ranges
+        </button>
+        <button onclick="switchTab('flopzillaTab')" id="tab-flopzillaTab" class="tab-btn px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition">
+          <i class="ph ph-cards mr-1"></i> Flopzilla Breakdown
+        </button>
+        <button onclick="switchTab('evTab')" id="tab-evTab" class="tab-btn px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition">
+          <i class="ph ph-calculator mr-1"></i> Pot Odds & EV
+        </button>
+        <button onclick="switchTab('icmTab')" id="tab-icmTab" class="tab-btn px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition">
+          <i class="ph ph-trophy mr-1"></i> ICM & Push/Fold
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="max-w-7xl mx-auto w-full p-3 sm:p-5 flex-1 flex flex-col gap-5">
+
+    <!-- Board Cards Bar (Shared across Equities and Flopzilla) -->
+    <section class="bg-brand-panel border border-brand-border rounded-2xl p-4 shadow-xl">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <!-- Community Cards -->
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="text-xs uppercase font-mono font-bold tracking-wider text-slate-400 flex items-center gap-1">
+            <i class="ph ph-cards text-emerald-400 text-sm"></i> Board Comunitário:
+          </span>
+          <div class="flex items-center gap-1.5" id="communityCardsContainer">
+            <!-- Flop -->
+            <button onclick="openCardPicker('board', 0)" id="board-0" class="w-10 h-14 sm:w-12 sm:h-16 rounded-lg border-2 border-dashed border-brand-border bg-brand-bg flex flex-col items-center justify-center font-bold font-mono text-base hover:border-emerald-500 transition shadow-inner">
+              <span class="text-xs text-slate-500 font-sans">Flop 1</span>
+            </button>
+            <button onclick="openCardPicker('board', 1)" id="board-1" class="w-10 h-14 sm:w-12 sm:h-16 rounded-lg border-2 border-dashed border-brand-border bg-brand-bg flex flex-col items-center justify-center font-bold font-mono text-base hover:border-emerald-500 transition shadow-inner">
+              <span class="text-xs text-slate-500 font-sans">Flop 2</span>
+            </button>
+            <button onclick="openCardPicker('board', 2)" id="board-2" class="w-10 h-14 sm:w-12 sm:h-16 rounded-lg border-2 border-dashed border-brand-border bg-brand-bg flex flex-col items-center justify-center font-bold font-mono text-base hover:border-emerald-500 transition shadow-inner">
+              <span class="text-xs text-slate-500 font-sans">Flop 3</span>
+            </button>
+            <span class="text-slate-600 font-bold px-0.5">|</span>
+            <!-- Turn -->
+            <button onclick="openCardPicker('board', 3)" id="board-3" class="w-10 h-14 sm:w-12 sm:h-16 rounded-lg border-2 border-dashed border-brand-border bg-brand-bg flex flex-col items-center justify-center font-bold font-mono text-base hover:border-emerald-500 transition shadow-inner">
+              <span class="text-xs text-slate-500 font-sans">Turn</span>
+            </button>
+            <span class="text-slate-600 font-bold px-0.5">|</span>
+            <!-- River -->
+            <button onclick="openCardPicker('board', 4)" id="board-4" class="w-10 h-14 sm:w-12 sm:h-16 rounded-lg border-2 border-dashed border-brand-border bg-brand-bg flex flex-col items-center justify-center font-bold font-mono text-base hover:border-emerald-500 transition shadow-inner">
+              <span class="text-xs text-slate-500 font-sans">River</span>
+            </button>
+          </div>
+          <button onclick="clearBoard()" class="text-xs px-2.5 py-1.5 rounded-lg border border-brand-border hover:bg-brand-card text-slate-400 hover:text-white transition flex items-center gap-1">
+            <i class="ph ph-trash"></i> Limpar Board
+          </button>
+        </div>
+
+        <!-- Dead Cards & Fast Simulation Controls -->
+        <div class="flex items-center gap-2">
+          <div class="flex items-center gap-1.5 text-xs text-slate-400">
+            <span>Dead Cards:</span>
+            <span id="deadCardsDisplay" class="font-mono text-amber-400 font-semibold">Nenhuma</span>
+            <button onclick="openDeadCardModal()" class="px-2 py-1 bg-brand-card hover:bg-brand-border rounded border border-brand-border text-slate-300">
+              Editar
+            </button>
+          </div>
+          <button onclick="runEquityCalculation()" id="calcBtn" class="px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-bold text-sm rounded-xl shadow-lg shadow-emerald-500/20 flex items-center gap-2 active:scale-95 transition">
+            <i class="ph ph-play-circle text-lg"></i>
+            <span>Calcular Equidade</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Simulation progress bar -->
+      <div id="simulationProgressWrapper" class="mt-3 hidden">
+        <div class="flex justify-between text-xs text-slate-400 mb-1 font-mono">
+          <span id="progressStatusText">Calculando iterações Monte Carlo...</span>
+          <span id="progressPercentageText">0%</span>
+        </div>
+        <div class="w-full bg-brand-bg h-2 rounded-full overflow-hidden border border-brand-border">
+          <div id="simulationProgressBar" class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-100" style="width: 0%"></div>
+        </div>
+      </div>
+    </section>
+
+    <div id="equityTab" class="tab-content flex flex-col lg:flex-row gap-5">
+      <!-- Players Column (Left) -->
+      <div class="w-full lg:w-5/12 flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+            <i class="ph ph-users-three text-emerald-400"></i> Jogadores (2 a 6)
+          </h2>
+          <div class="flex gap-2">
+            <button onclick="addPlayer()" id="addPlayerBtn" class="text-xs px-2.5 py-1 rounded-lg bg-brand-card hover:bg-brand-border border border-brand-border text-emerald-400 transition flex items-center gap-1">
+              <i class="ph ph-plus"></i> Add Vilão
+            </button>
+            <button onclick="resetAllPlayers()" class="text-xs px-2.5 py-1 rounded-lg bg-brand-card hover:bg-brand-border border border-brand-border text-slate-400 hover:text-white transition">
+              Redefinir
+            </button>
+          </div>
+        </div>
+
+        <div id="playersList" class="flex flex-col gap-3">
+          <!-- Dynamic Player Cards rendered via JS -->
+        </div>
+      </div>
+
+      <!-- Equity Matrix & Visualizer (Right) -->
+      <div class="w-full lg:w-7/12 flex flex-col gap-3 bg-brand-panel border border-brand-border rounded-2xl p-4 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border pb-3">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i class="ph ph-grid-four text-sky-400"></i> Editor de Range 13x13: <span id="activePlayerLabel" class="text-emerald-400 font-mono">Hero</span>
+            </h3>
+            <p class="text-xs text-slate-400">Clique ou arraste nas células para compor o range do jogador selecionado.</p>
+          </div>
+          <!-- Range Coverage badge -->
+          <div class="bg-brand-bg px-3 py-1.5 rounded-xl border border-brand-border text-xs font-mono flex items-center gap-2">
+            <span class="text-slate-400">Combos:</span>
+            <span id="rangeComboCount" class="font-bold text-white">0</span>
+            <span class="text-slate-500">|</span>
+            <span class="text-slate-400">% Mãos:</span>
+            <span id="rangePercentageDisplay" class="font-bold text-emerald-400">0.0%</span>
+          </div>
+        </div>
+
+        <!-- Range Slider % and Presets -->
+        <div class="flex flex-col gap-2 bg-brand-bg/50 p-2.5 rounded-xl border border-brand-border">
+          <div class="flex items-center gap-3">
+            <label class="text-xs font-semibold text-slate-300 whitespace-nowrap flex items-center gap-1">
+              <i class="ph ph-sliders"></i> Top % Slider:
+            </label>
+            <input type="range" id="rangePercentSlider" min="0" max="100" step="0.5" value="0" class="w-full accent-emerald-500 cursor-pointer h-1.5 bg-brand-border rounded" oninput="onRangeSliderChange(this.value)">
+            <span id="sliderValueText" class="text-xs font-mono font-bold text-emerald-400 w-12 text-right">0.0%</span>
+          </div>
+
+          <!-- Quick presets buttons -->
+          <div class="flex flex-wrap items-center gap-1.5 pt-1">
+            <span class="text-[11px] font-mono text-slate-400">Presets GTO:</span>
+            <button onclick="applyPreset('pairs')" class="px-2 py-0.5 rounded text-[11px] bg-brand-card hover:bg-brand-border border border-amber-500/30 text-amber-300">Pairs (22+)</button>
+            <button onclick="applyPreset('broadway')" class="px-2 py-0.5 rounded text-[11px] bg-brand-card hover:bg-brand-border border border-sky-500/30 text-sky-300">Broadways</button>
+            <button onclick="applyPreset('suitedConn')" class="px-2 py-0.5 rounded text-[11px] bg-brand-card hover:bg-brand-border border border-emerald-500/30 text-emerald-300">Suited Conn</button>
+            <button onclick="applyPreset('utgOpen')" class="px-2 py-0.5 rounded text-[11px] bg-brand-card hover:bg-brand-border border border-purple-500/30 text-purple-300">UTG 15%</button>
+            <button onclick="applyPreset('btnSteal')" class="px-2 py-0.5 rounded text-[11px] bg-brand-card hover:bg-brand-border border border-emerald-500/30 text-teal-300">BTN 42%</button>
+            <button onclick="applyPreset('bbDefend')" class="px-2 py-0.5 rounded text-[11px] bg-brand-card hover:bg-brand-border border border-brand-border text-slate-300">BB Defend</button>
+            <button onclick="clearActiveRange()" class="px-2 py-0.5 rounded text-[11px] bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-300 ml-auto">Limpar</button>
+          </div>
+        </div>
+
+        <!-- 13x13 Range Matrix -->
+        <div class="p-1 bg-brand-bg rounded-xl border border-brand-border overflow-hidden">
+          <div id="rangeMatrixGrid" class="grid grid-cols-13 gap-0.5 select-none" style="grid-template-columns: repeat(13, minmax(0, 1fr));">
+            <!-- 169 cells generated in Javascript -->
+          </div>
+        </div>
+
+        <!-- Hand syntax input -->
+        <div class="flex items-center gap-2">
+          <input type="text" id="manualRangeInput" placeholder="Ex: QQ+, AQs+, AKo, 87s" class="flex-1 bg-brand-bg border border-brand-border rounded-lg px-3 py-1.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-emerald-500">
+          <button onclick="applyManualRangeSyntax()" class="px-3 py-1.5 bg-brand-card hover:bg-brand-border border border-brand-border rounded-lg text-xs font-semibold text-emerald-400">
+            Aplicar Sintaxe
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="flopzillaTab" class="tab-content hidden flex flex-col lg:flex-row gap-5">
+      <!-- Left side: Range vs Board selector -->
+      <div class="w-full lg:w-5/12 flex flex-col gap-3 bg-brand-panel border border-brand-border rounded-2xl p-4">
+        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+          <i class="ph ph-sliders-horizontal text-emerald-400"></i> Configuração de Range para Análise
+        </h3>
+        <p class="text-xs text-slate-400">Escolha o jogador cujo range será filtrado contra as cartas do board comunitário.</p>
+        
+        <div class="flex items-center gap-2 my-1">
+          <label class="text-xs text-slate-300 font-semibold">Jogador em Análise:</label>
+          <select id="flopzillaPlayerSelector" onchange="updateFlopzillaAnalysis()" class="bg-brand-bg border border-brand-border rounded-lg px-2.5 py-1 text-xs text-emerald-400 font-mono">
+            <!-- Populated via JS -->
+          </select>
+        </div>
+
+        <div class="p-3 bg-brand-bg rounded-xl border border-brand-border">
+          <div class="text-xs text-slate-400 flex justify-between">
+            <span>Range Ativo:</span>
+            <span id="flopzillaRangeSummary" class="font-mono text-slate-200 font-bold">QQ+, AK</span>
+          </div>
+          <div class="text-xs text-slate-400 flex justify-between mt-1">
+            <span>Board Atual:</span>
+            <span id="flopzillaBoardSummary" class="font-mono text-amber-400 font-bold">Sem cartas</span>
+          </div>
+        </div>
+
+        <div class="bg-brand-card/40 border border-brand-border p-3 rounded-xl text-xs text-slate-300 space-y-1.5">
+          <div class="font-bold text-white flex items-center gap-1 text-xs">
+            <i class="ph ph-info text-sky-400"></i> Como funciona a análise Flopzilla:
+          </div>
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            O algoritmo divide todos os combos do range selecionado em categorias de mãos feitas (Made Hands) e projetos (Draws) dado o bordo atual, calculando a frequência percentual exata de acerto.
+          </p>
+        </div>
+      </div>
+
+      <!-- Right side: Made Hands & Draws Breakdown -->
+      <div class="w-full lg:w-7/12 bg-brand-panel border border-brand-border rounded-2xl p-4 flex flex-col gap-4">
+        <div class="flex items-center justify-between border-b border-brand-border pb-2">
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <i class="ph ph-chart-bar text-sky-400"></i> Frequência de Acerto no Bordo (Hit Statistics)
+          </h3>
+          <span id="flopzillaTotalCombosHit" class="text-xs font-mono bg-brand-bg px-2.5 py-1 rounded border border-brand-border text-slate-300">
+            0 combos
+          </span>
+        </div>
+
+        <!-- Grid of Made Hands and Draws -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Made Hands Section -->
+          <div class="space-y-2">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+              <i class="ph ph-crown"></i> Mãos Feitas (Made Hands)
+            </h4>
+            <div id="madeHandsBreakdown" class="space-y-1.5">
+              <!-- Dynamically populated rows with progress meters -->
+            </div>
+          </div>
+
+          <!-- Draws Section -->
+          <div class="space-y-2">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
+              <i class="ph ph-crosshair"></i> Projetos (Draws)
+            </h4>
+            <div id="drawsBreakdown" class="space-y-1.5">
+              <!-- Dynamically populated rows with progress meters -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="evTab" class="tab-content hidden flex flex-col lg:flex-row gap-5">
+      <!-- Calculator Inputs -->
+      <div class="w-full lg:w-5/12 bg-brand-panel border border-brand-border rounded-2xl p-4 flex flex-col gap-4">
+        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+          <i class="ph ph-scales text-emerald-400"></i> Calculadora de Pot Odds & EV de Call
+        </h3>
+        <p class="text-xs text-slate-400">Determine se pagar uma aposta é lucrativo a longo prazo com base nas Pot Odds e na sua equidade calculada.</p>
+
+        <div class="space-y-3 bg-brand-bg/60 p-3.5 rounded-xl border border-brand-border text-xs">
+          <div>
+            <label class="block text-slate-300 font-semibold mb-1">Tamanho do Pote Atual (Antes da Aposta):</label>
+            <div class="flex items-center gap-2">
+              <span class="text-slate-500 font-mono">$</span>
+              <input type="number" id="inputPotSize" value="100" class="w-full bg-brand-card border border-brand-border rounded px-3 py-1.5 font-mono text-white text-sm focus:border-emerald-500 focus:outline-none" oninput="calculateEVAndOdds()">
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-slate-300 font-semibold mb-1">Aposta do Oponente (Bet Size):</label>
+            <div class="flex items-center gap-2">
+              <span class="text-slate-500 font-mono">$</span>
+              <input type="number" id="inputBetSize" value="50" class="w-full bg-brand-card border border-brand-border rounded px-3 py-1.5 font-mono text-white text-sm focus:border-emerald-500 focus:outline-none" oninput="calculateEVAndOdds()">
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-slate-300 font-semibold mb-1">Valor do Call Necessário:</label>
+            <div class="flex items-center gap-2">
+              <span class="text-slate-500 font-mono">$</span>
+              <input type="number" id="inputCallAmount" value="50" class="w-full bg-brand-card border border-brand-border rounded px-3 py-1.5 font-mono text-white text-sm focus:border-emerald-500 focus:outline-none" oninput="calculateEVAndOdds()">
+            </div>
+          </div>
+
+          <div>
+            <div class="flex justify-between items-center mb-1">
+              <label class="text-slate-300 font-semibold">Sua Equidade Estimada (%):</label>
+              <button onclick="syncEquityFromHero()" class="text-[11px] text-emerald-400 hover:underline">Copiar do Hero</button>
+            </div>
+            <div class="flex items-center gap-2">
+              <input type="number" id="inputHeroEquity" value="33.3" step="0.1" max="100" min="0" class="w-full bg-brand-card border border-brand-border rounded px-3 py-1.5 font-mono text-white text-sm focus:border-emerald-500 focus:outline-none" oninput="calculateEVAndOdds()">
+              <span class="text-slate-400 font-mono">%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Fold Equity & Bluff Shove Simulator -->
+        <div class="bg-brand-bg/60 p-3.5 rounded-xl border border-brand-border text-xs space-y-2.5">
+          <div class="font-bold text-white flex items-center justify-between">
+            <span class="flex items-center gap-1"><i class="ph ph-fire text-amber-400"></i> Fold Equity & Bluff Shove (Alpha)</span>
+            <span id="alphaFormulaDisplay" class="font-mono text-amber-400">Alpha: 0.0%</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[11px] text-slate-400">Seu Shove/Aposta ($):</label>
+              <input type="number" id="inputBluffRisk" value="100" class="w-full bg-brand-card border border-brand-border rounded px-2 py-1 font-mono text-slate-200 text-xs" oninput="calculateFoldEquity()">
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-400">Pote a Ganhar ($):</label>
+              <input type="number" id="inputBluffReward" value="150" class="w-full bg-brand-card border border-brand-border rounded px-2 py-1 font-mono text-slate-200 text-xs" oninput="calculateFoldEquity()">
+            </div>
+          </div>
+          <div class="text-[11px] text-slate-400">
+            Equidade de Fold necessária para lucratividade direta: <b id="feRequiredDisplay" class="text-amber-300">40.0%</b>
+          </div>
+        </div>
+      </div>
+
+      <!-- EV & Pot Odds Results Panel -->
+      <div class="w-full lg:w-7/12 bg-brand-panel border border-brand-border rounded-2xl p-4 flex flex-col justify-between gap-4">
+        <div>
+          <h3 class="text-sm font-bold text-white border-b border-brand-border pb-2 flex items-center gap-2">
+            <i class="ph ph-check-circle text-emerald-400"></i> Diagnóstico Matemático da Decisão
+          </h3>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
+            <!-- Card 1: Pot Odds -->
+            <div class="bg-brand-bg p-3.5 rounded-xl border border-brand-border">
+              <span class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Pot Odds Oferecidas</span>
+              <div class="text-2xl font-bold font-mono text-sky-400 mt-1" id="resPotOddsPercent">25.0%</div>
+              <div class="text-[11px] text-slate-400 font-mono mt-0.5" id="resPotOddsRatio">3.00 para 1</div>
+            </div>
+
+            <!-- Card 2: Break-even Equity -->
+            <div class="bg-brand-bg p-3.5 rounded-xl border border-brand-border">
+              <span class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Equidade Mínima (Break-even)</span>
+              <div class="text-2xl font-bold font-mono text-amber-400 mt-1" id="resBreakEvenEquity">25.0%</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Equidade mínima para Call ser 0 EV</div>
+            </div>
+
+            <!-- Card 3: Expected Value (EV) -->
+            <div class="bg-brand-bg p-3.5 rounded-xl border border-brand-border col-span-1 sm:col-span-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Valor Esperado (EV do Call)</span>
+                <span id="evVerdictBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                  +EV (Lucrativo)
+                </span>
+              </div>
+              <div class="text-3xl font-extrabold font-mono text-emerald-400 mt-1" id="resCallEV">+$16.60</div>
+              <p class="text-xs text-slate-400 mt-1 leading-relaxed" id="resCallExplanation">
+                Como sua equidade (33.3%) é superior às pot odds exigidas (25.0%), dar call gera lucro garantido no longo prazo.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Formula breakdown box -->
+        <div class="bg-brand-card/50 p-3 rounded-xl border border-brand-border font-mono text-[11px] text-slate-400 space-y-1">
+          <div class="text-slate-300 font-bold">Fórmula Utilizada:</div>
+          <div>EV = (Equidade × Pote Final Total) - Call</div>
+          <div>Break-even % = Call / (Pote Atual + Aposta + Call)</div>
+          <div>Alpha (Bluff) = Risco / (Risco + Recompensa)</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="icmTab" class="tab-content hidden flex flex-col lg:flex-row gap-5">
+      <!-- Tournament Setup -->
+      <div class="w-full lg:w-6/12 bg-brand-panel border border-brand-border rounded-2xl p-4 flex flex-col gap-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <i class="ph ph-trophy text-amber-400"></i> Modelo Malmuth-Harville ICM (Mesa Final)
+          </h3>
+          <button onclick="resetICMDefaults()" class="text-xs text-slate-400 hover:text-white">Padrões</button>
+        </div>
+        <p class="text-xs text-slate-400">Converta fichas em valor monetário real ($EV) calculando a pressão de premiação em torneios e satélites.</p>
+
+        <!-- Prize Pool Structure -->
+        <div class="bg-brand-bg p-3 rounded-xl border border-brand-border space-y-2 text-xs">
+          <div class="font-bold text-slate-300 flex justify-between">
+            <span>Premiações ($ USD):</span>
+            <span class="text-slate-400">1º ao 4º Lugar</span>
+          </div>
+          <div class="grid grid-cols-4 gap-2">
+            <div>
+              <label class="text-[10px] text-slate-400 font-mono">1º Lugar</label>
+              <input type="number" id="icmPrize1" value="5000" class="w-full bg-brand-card border border-brand-border rounded px-2 py-1 font-mono text-white text-xs" oninput="calculateICM()">
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 font-mono">2º Lugar</label>
+              <input type="number" id="icmPrize2" value="3000" class="w-full bg-brand-card border border-brand-border rounded px-2 py-1 font-mono text-white text-xs" oninput="calculateICM()">
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 font-mono">3º Lugar</label>
+              <input type="number" id="icmPrize3" value="2000" class="w-full bg-brand-card border border-brand-border rounded px-2 py-1 font-mono text-white text-xs" oninput="calculateICM()">
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 font-mono">4º Lugar</label>
+              <input type="number" id="icmPrize4" value="1000" class="w-full bg-brand-card border border-brand-border rounded px-2 py-1 font-mono text-white text-xs" oninput="calculateICM()">
+            </div>
+          </div>
+        </div>
+
+        <!-- Player Stacks -->
+        <div class="bg-brand-bg p-3 rounded-xl border border-brand-border space-y-2 text-xs">
+          <div class="font-bold text-slate-300">Stacks dos Jogadores (Fichas):</div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div>
+              <label class="text-[10px] text-emerald-400 font-mono font-bold">Jogador 1 (Hero)</label>
+              <input type="number" id="icmStack1" value="45000" class="w-full bg-brand-card border border-brand-border rounded px-2 py-1 font-mono text-white text-xs" oninput="calculateICM()">
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 font-mono">Jogador 2</label>
+              <input type="number" id="icmStack2" value="30000" class="w-full bg-brand-card border border-brand-border rounded px-2 py-1 font-mono text-white text-xs" oninput="calculateICM()">
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 font-mono">Jogador 3</label>
+              <input type="number" id="icmStack3" value="15000" class="w-full bg-brand-card border border-brand-border rounded px-2 py-1 font-mono text-white text-xs" oninput="calculateICM()">
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 font-mono">Jogador 4</label>
+              <input type="number" id="icmStack4" value="10000" class="w-full bg-brand-card border border-brand-border rounded px-2 py-1 font-mono text-white text-xs" oninput="calculateICM()">
+            </div>
+          </div>
+        </div>
+
+        <!-- Push/Fold BB Advisor -->
+        <div class="bg-brand-card/40 p-3 rounded-xl border border-brand-border text-xs space-y-2">
+          <h4 class="font-bold text-white flex items-center gap-1.5">
+            <i class="ph ph-lightning text-amber-400"></i> Recomendador Push/Fold por Stack Efetivo
+          </h4>
+          <div class="flex items-center gap-3">
+            <label class="text-slate-300">Stack Efetivo em Big Blinds:</label>
+            <input type="number" id="pfBBInput" value="10" min="1" max="25" class="w-20 bg-brand-bg border border-brand-border rounded px-2 py-1 font-mono text-emerald-400 text-sm font-bold" oninput="updatePushFoldAdvice()">
+            <span class="text-slate-400 font-mono">BBs</span>
+          </div>
+          <div id="pushFoldAdviceBox" class="p-2.5 rounded-lg bg-brand-bg border border-brand-border text-[11px] leading-relaxed text-slate-300">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- ICM Results Table -->
+      <div class="w-full lg:w-6/12 bg-brand-panel border border-brand-border rounded-2xl p-4 flex flex-col gap-4">
+        <h3 class="text-sm font-bold text-white flex items-center justify-between border-b border-brand-border pb-2">
+          <span class="flex items-center gap-2"><i class="ph ph-chart-line text-emerald-400"></i> Distribuição de Equidade Monetária ($EV)</span>
+          <span class="text-xs font-mono text-slate-400">Total Premiação: <b id="icmTotalPrizeLabel" class="text-white">$11,000</b></span>
+        </h3>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="text-slate-400 uppercase font-mono border-b border-brand-border text-[10px]">
+              <tr>
+                <th class="py-2 px-2">Jogador</th>
+                <th class="py-2 px-2">Fichas (Chips)</th>
+                <th class="py-2 px-2">Chip %</th>
+                <th class="py-2 px-2 text-right">ICM Equity ($EV)</th>
+                <th class="py-2 px-2 text-right">Diferença cEV/$EV</th>
+              </tr>
+            </thead>
+            <tbody id="icmResultsTableBody" class="divide-y divide-brand-border/50 font-mono">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+
+        <div class="bg-brand-bg p-3 rounded-xl border border-brand-border text-[11px] text-slate-400 leading-relaxed">
+          <b class="text-slate-300">Conceito Chave de ICM:</b> Fichas ganhas valem sempre menos do que fichas perdidas. Stacks médios sofrem maior desvalorização de $EV se arriscarem shoves desnecessários na presença de short stacks.
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- 52-Card Visual Selection Modal -->
+  <div id="cardPickerModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-3">
+    <div class="bg-brand-panel border border-brand-border w-full max-w-xl rounded-2xl p-4 shadow-2xl flex flex-col gap-3 animate-fade-in">
+      <div class="flex items-center justify-between border-b border-brand-border pb-2">
+        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+          <i class="ph ph-hand-pointing text-emerald-400"></i> Escolha uma Carta (<span id="pickerTargetTitle" class="text-emerald-400 font-mono">Board 1</span>)
+        </h3>
+        <button onclick="closeCardPicker()" class="text-slate-400 hover:text-white text-lg">
+          <i class="ph ph-x"></i>
+        </button>
+      </div>
+
+      <!-- 52 Card Deck Visual Matrix (4 Rows: Spades, Hearts, Diamonds, Clubs) -->
+      <div class="space-y-2 py-1" id="deckSelectorContainer">
+        <!-- Spades -->
+        <div class="flex items-center gap-1 overflow-x-auto pb-1" id="deckRow-s"></div>
+        <!-- Hearts -->
+        <div class="flex items-center gap-1 overflow-x-auto pb-1" id="deckRow-h"></div>
+        <!-- Diamonds -->
+        <div class="flex items-center gap-1 overflow-x-auto pb-1" id="deckRow-d"></div>
+        <!-- Clubs -->
+        <div class="flex items-center gap-1 overflow-x-auto pb-1" id="deckRow-c"></div>
+      </div>
+
+      <div class="flex items-center justify-between border-t border-brand-border pt-2">
+        <button onclick="clearSelectedPickerSlot()" class="text-xs px-3 py-1.5 rounded-lg border border-red-500/30 text-red-400 hover:bg-red-500/10">
+          Remover Carta Deste Slot
+        </button>
+        <button onclick="closeCardPicker()" class="text-xs px-4 py-1.5 rounded-lg bg-brand-border hover:bg-slate-700 text-white font-semibold">
+          Concluir
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dead Cards Modal -->
+  <div id="deadCardModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-3">
+    <div class="bg-brand-panel border border-brand-border w-full max-w-lg rounded-2xl p-4 shadow-2xl flex flex-col gap-3">
+      <div class="flex items-center justify-between border-b border-brand-border pb-2">
+        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+          <i class="ph ph-prohibit text-ruby"></i> Cartas Fora de Jogo (Dead Cards)
+        </h3>
+        <button onclick="closeDeadCardModal()" class="text-slate-400 hover:text-white text-lg">
+          <i class="ph ph-x"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-400">Selecione cartas expostas ou descartadas para removê-las de todos os baralhos de simulação.</p>
+      
+      <div id="deadCardGrid" class="space-y-1.5 max-h-72 overflow-y-auto pr-1"></div>
+
+      <div class="flex justify-end gap-2 border-t border-brand-border pt-2">
+        <button onclick="clearAllDeadCards()" class="text-xs px-3 py-1.5 rounded-lg border border-brand-border text-slate-400 hover:text-white">
+          Limpar Todas
+        </button>
+        <button onclick="closeDeadCardModal()" class="text-xs px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-bold">
+          Fechar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ==========================================================================
+       POKER DATA STRUCTURES & CONSTANTS
+       ========================================================================== */
+    const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', 'T', 'J', 'Q', 'K', 'A'];
+    const SUITS = ['s', 'h', 'd', 'c']; // Spades, Hearts, Diamonds, Clubs
+    const SUIT_SYMBOLS = { 's': '♠', 'h': '♥', 'd': '♦', 'c': '♣' };
+    const SUIT_CLASSES = {
+      's': 'card-spade',
+      'h': 'card-heart',
+      'd': 'card-diamond',
+      'c': 'card-club'
+    };
+
+    // Precomputed 169 Hand Types ordered for the standard 13x13 matrix:
+    // Row = high card (A down to 2), Col = second card (A down to 2)
+    // Diagonal = pairs (AA..22), Upper triangle = suited (AKs..32s), Lower triangle = offsuit (AKo..32o)
+    const MATRIX_HANDS = [];
+    for (let r = 12; r >= 0; r--) {
+      const row = [];
+      for (let c = 12; c >= 0; c--) {
+        if (r === c) {
+          row.push({ text: `${RANKS[r]}${RANKS[c]}`, type: 'pair', rank1: r, rank2: c });
+        } else if (r > c) {
+          row.push({ text: `${RANKS[r]}${RANKS[c]}s`, type: 'suited', rank1: r, rank2: c });
+        } else {
+          row.push({ text: `${RANKS[c]}${RANKS[r]}o`, type: 'offsuit', rank1: c, rank2: r });
+        }
+      }
+      MATRIX_HANDS.push(row);
+    }
+
+    // Standard preflop hand ranking hierarchy (169 items from best to worst)
+    // Used for the Top % Slider (GTO standard Sklansky-Chubukov / Equilab order)
+    const ORDERED_HAND_LIST = [
+      "AA","KK","QQ","JJ","TT","99","88","77","66","55","44","33","22",
+      "AKs","AQs","AJs","ATs","A9s","A8s","A7s","A6s","A5s","A4s","A3s","A2s",
+      "KQs","KJs","KTs","K9s","K8s","K7s","K6s","K5s","K4s","K3s","K2s",
+      "QJs","QTs","Q9s","Q8s","Q7s","Q6s","Q5s","Q4s","Q3s","Q2s",
+      "JTs","J9s","J8s","J7s","J6s","J5s","J4s","J3s","J2s",
+      "T9s","T8s","T7s","T6s","T5s","T4s","T3s","T2s",
+      "98s","97s","96s","95s","94s","93s","92s",
+      "87s","86s","85s","84s","83s","82s",
+      "76s","75s","74s","73s","72s",
+      "65s","64s","63s","62s",
+      "54s","53s","52s",
+      "43s","42s","32s",
+      "AKo","AQo","AJo","ATo","A9o","A8o","A7o","A6o","A5o","A4o","A3o","A2o",
+      "KQo","KJo","KTo","K9o","K8o","K7o","K6o","K5o","K4o","K3o","K2o",
+      "QJo","QTo","Q9o","Q8o","Q7o","Q6o","Q5o","Q4o","Q3o","Q2o",
+      "JTo","J9o","J8o","J7o","J6o","J5o","J4o","J3o","J2o",
+      "T9o","T8o","T7o","T6o","T5o","T4o","T3o","T2o",
+      "98o","97o","96o","95o","94o","93o","92o",
+      "87o","86o","85o","84o","83o","82o",
+      "76o","75o","74o","73o","72o",
+      "65o","64o","63o","62o",
+      "54o","53o","52o","43o","42o","32o"
+    ];
+
+    // State Variables
+    let communityCards = [null, null, null, null, null]; // flop1, flop2, flop3, turn, river
+    let deadCards = new Set();
+    let activePlayerIndex = 0;
+
+    let players = [
+      {
+        id: 0,
+        name: "Hero",
+        color: "#10B981",
+        mode: "range", // 'range' or 'exact'
+        exactHand: ["As", "Kd"],
+        range: new Set(["AA", "KK", "QQ", "JJ", "TT", "AKs", "AQs", "AKo"]),
+        equity: 0,
+        win: 0,
+        tie: 0
+      },
+      {
+        id: 1,
+        name: "Vilão 1",
+        color: "#EF4444",
+        mode: "range",
+        exactHand: [null, null],
+        range: new Set(["99", "88", "77", "AJs", "ATs", "KQs", "QJs", "JTs", "AQo"]),
+        equity: 0,
+        win: 0,
+        tie: 0
+      }
+    ];
+
+    // Active Card Picker targets
+    let pickerTarget = { type: 'board', index: 0, playerId: null };
+
+    window.onload = function() {
+      initMatrixGrid();
+      renderPlayers();
+      renderBoardUI();
+      buildDeckPicker();
+      calculateEVAndOdds();
+      calculateFoldEquity();
+      calculateICM();
+      updatePushFoldAdvice();
+      updateFlopzillaAnalysis();
+      syncMatrixWithActivePlayer();
+    };
+
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.remove('bg-brand-card', 'text-emerald-400', 'border-emerald-500/40', 'shadow');
+        btn.classList.add('text-slate-400');
+      });
+
+      const activeTab = document.getElementById(tabId);
+      if (activeTab) activeTab.classList.remove('hidden');
+
+      const activeBtn = document.getElementById(`tab-${tabId}`);
+      if (activeBtn) {
+        activeBtn.classList.remove('text-slate-400');
+        activeBtn.classList.add('bg-brand-card', 'text-emerald-400', 'border-emerald-500/40', 'shadow');
+      }
+
+      if (tabId === 'flopzillaTab') {
+        populateFlopzillaPlayerSelect();
+        updateFlopzillaAnalysis();
+      }
+    }
+
+    /* ==========================================================================
+       RANGE MATRIX (13x13) GENERATOR & INTERACTION
+       ========================================================================== */
+    let isMouseDown = false;
+    let isSelecting = true;
+
+    function initMatrixGrid() {
+      const container = document.getElementById('rangeMatrixGrid');
+      container.innerHTML = '';
+
+      document.body.addEventListener('mousedown', () => { isMouseDown = true; });
+      document.body.addEventListener('mouseup', () => { isMouseDown = false; });
+
+      for (let r = 0; r < 13; r++) {
+        for (let c = 0; c < 13; c++) {
+          const item = MATRIX_HANDS[r][c];
+          const cell = document.createElement('div');
+          cell.id = `cell-${item.text}`;
+          cell.className = `range-cell range-${item.type} border flex items-center justify-center font-mono cursor-pointer rounded-sm hover:brightness-125`;
+          cell.innerText = item.text;
+          
+          cell.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            const player = players[activePlayerIndex];
+            if (player.mode !== 'range') player.mode = 'range';
+            isSelecting = !player.range.has(item.text);
+            toggleCellSelection(item.text, isSelecting);
+          });
+
+          cell.addEventListener('mouseenter', () => {
+            if (isMouseDown) {
+              toggleCellSelection(item.text, isSelecting);
+            }
+          });
+
+          container.appendChild(cell);
+        }
+      }
+    }
+
+    function toggleCellSelection(handText, forceState) {
+      const player = players[activePlayerIndex];
+      if (!player) return;
+
+      if (forceState !== undefined) {
+        if (forceState) player.range.add(handText);
+        else player.range.delete(handText);
+      } else {
+        if (player.range.has(handText)) player.range.delete(handText);
+        else player.range.add(handText);
+      }
+
+      const cell = document.getElementById(`cell-${handText}`);
+      if (cell) {
+        if (player.range.has(handText)) {
+          cell.classList.add('range-selected');
+        } else {
+          cell.classList.remove('range-selected');
+        }
+      }
+      updateRangeStatsUI();
+      renderPlayers();
+    }
+
+    function syncMatrixWithActivePlayer() {
+      const player = players[activePlayerIndex];
+      if (!player) return;
+
+      document.getElementById('activePlayerLabel').innerText = player.name;
+      document.getElementById('activePlayerLabel').style.color = player.color;
+
+      MATRIX_HANDS.forEach(row => {
+        row.forEach(item => {
+          const cell = document.getElementById(`cell-${item.text}`);
+          if (cell) {
+            if (player.range.has(item.text)) {
+              cell.classList.add('range-selected');
+            } else {
+              cell.classList.remove('range-selected');
+            }
+          }
+        });
+      });
+
+      updateRangeStatsUI();
+    }
+
+    function updateRangeStatsUI() {
+      const player = players[activePlayerIndex];
+      if (!player) return;
+
+      let combos = 0;
+      player.range.forEach(hand => {
+        if (hand.length === 2) combos += 6; // Pair (6 combos)
+        else if (hand.endsWith('s')) combos += 4; // Suited (4 combos)
+        else if (hand.endsWith('o')) combos += 12; // Offsuit (12 combos)
+      });
+
+      const totalCombos = 1326;
+      const pct = ((combos / totalCombos) * 100).toFixed(1);
+
+      document.getElementById('rangeComboCount').innerText = `${combos} / 1326`;
+      document.getElementById('rangePercentageDisplay').innerText = `${pct}%`;
+      document.getElementById('sliderValueText').innerText = `${pct}%`;
+      document.getElementById('rangePercentSlider').value = pct;
+    }
+
+    function onRangeSliderChange(val) {
+      const targetPercent = parseFloat(val);
+      const targetCombos = Math.round((targetPercent / 100) * 1326);
+      const player = players[activePlayerIndex];
+      player.range.clear();
+
+      let accumulatedCombos = 0;
+      for (let hand of ORDERED_HAND_LIST) {
+        let handCombos = hand.length === 2 ? 6 : (hand.endsWith('s') ? 4 : 12);
+        if (accumulatedCombos + handCombos <= targetCombos || accumulatedCombos === 0) {
+          player.range.add(hand);
+          accumulatedCombos += handCombos;
+        } else {
+          break;
+        }
+      }
+
+      syncMatrixWithActivePlayer();
+      renderPlayers();
+    }
+
+    function applyPreset(type) {
+      const player = players[activePlayerIndex];
+      player.range.clear();
+
+      if (type === 'pairs') {
+        MATRIX_HANDS.forEach(r => r.forEach(item => {
+          if (item.type === 'pair') player.range.add(item.text);
+        }));
+      } else if (type === 'broadway') {
+        const broadwayRanks = ['A', 'K', 'Q', 'J', 'T'];
+        MATRIX_HANDS.forEach(r => r.forEach(item => {
+          const r1 = RANKS[item.rank1];
+          const r2 = RANKS[item.rank2];
+          if (broadwayRanks.includes(r1) && broadwayRanks.includes(r2)) {
+            player.range.add(item.text);
+          }
+        }));
+      } else if (type === 'suitedConn') {
+        ['AKs','KQs','QJs','JTs','T9s','98s','87s','76s','65s','54s'].forEach(h => player.range.add(h));
+      } else if (type === 'utgOpen') {
+        // Typical tight UTG 15% range
+        ['AA','KK','QQ','JJ','TT','99','88','77','AKs','AQs','AJs','ATs','KQs','KJs','KTs','QJs','QTs','JTs','AKo','AQo'].forEach(h => player.range.add(h));
+      } else if (type === 'btnSteal') {
+        onRangeSliderChange(42);
+        return;
+      } else if (type === 'bbDefend') {
+        onRangeSliderChange(48);
+        return;
+      }
+
+      syncMatrixWithActivePlayer();
+      renderPlayers();
+    }
+
+    function clearActiveRange() {
+      const player = players[activePlayerIndex];
+      player.range.clear();
+      syncMatrixWithActivePlayer();
+      renderPlayers();
+    }
+
+    function applyManualRangeSyntax() {
+      const input = document.getElementById('manualRangeInput').value.trim();
+      if (!input) return;
+
+      const player = players[activePlayerIndex];
+      player.range.clear();
+
+      const tokens = input.split(/[\s,]+/);
+      tokens.forEach(tok => {
+        let t = tok.trim();
+        if (!t) return;
+        
+        // Handles "QQ+"
+        if (t.endsWith('+') && t.length === 3 && t[0] === t[1]) {
+          const rankChar = t[0];
+          const idx = RANKS.indexOf(rankChar);
+          if (idx !== -1) {
+            for (let i = idx; i < RANKS.length; i++) {
+              player.range.add(`${RANKS[i]}${RANKS[i]}`);
+            }
+          }
+        } 
+        // Handles "AQs+"
+        else if (t.endsWith('+') && t.length === 4 && t[2] === 's') {
+          const highRank = t[0];
+          const lowRank = t[1];
+          const highIdx = RANKS.indexOf(highRank);
+          const lowIdx = RANKS.indexOf(lowRank);
+          if (highIdx !== -1 && lowIdx !== -1) {
+            for (let i = lowIdx; i < highIdx; i++) {
+              player.range.add(`${highRank}${RANKS[i]}s`);
+            }
+          }
+        }
+        else {
+          // Direct hand token
+          player.range.add(t);
+        }
+      });
+
+      syncMatrixWithActivePlayer();
+      renderPlayers();
+    }
+
+    /* ==========================================================================
+       PLAYERS CONTROLLER & VISUAL CARDS
+       ========================================================================== */
+    function renderPlayers() {
+      const container = document.getElementById('playersList');
+      container.innerHTML = '';
+
+      players.forEach((player, idx) => {
+        const isCurrentActive = idx === activePlayerIndex;
+        const card = document.createElement('div');
+        card.className = `p-3.5 rounded-xl border transition-all ${
+          isCurrentActive ? 'border-emerald-500 bg-brand-panel shadow-lg' : 'border-brand-border bg-brand-panel/60 hover:border-slate-600'
+        }`;
+
+        // Top Row: Name, Equity and Range/Exact toggle
+        const card1Html = getCardSlotHtml(player.exactHand[0], idx, 0, player.mode === 'exact');
+        const card2Html = getCardSlotHtml(player.exactHand[1], idx, 1, player.mode === 'exact');
+
+        let rangeCountText = `${player.range.size} mãos`;
+        if (player.mode === 'exact') {
+          rangeCountText = player.exactHand[0] && player.exactHand[1] ? 'Mão Fixa' : 'Incompleta';
+        }
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full" style="background-color: ${player.color}"></span>
+              <span class="text-sm font-bold text-white">${player.name}</span>
+              <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-brand-bg text-slate-300 border border-brand-border">${rangeCountText}</span>
+            </div>
+            <div class="flex items-center gap-1">
+              <button onclick="setActivePlayer(${idx})" class="text-xs px-2 py-1 rounded bg-brand-bg hover:bg-brand-border text-slate-300 ${isCurrentActive ? 'border border-emerald-500 text-emerald-400 font-bold' : ''}">
+                Editar Range
+              </button>
+              ${players.length > 2 && idx > 0 ? `
+                <button onclick="removePlayer(${idx})" class="text-slate-500 hover:text-red-400 px-1 text-sm">
+                  <i class="ph ph-trash"></i>
+                </button>
+              ` : ''}
+            </div>
+          </div>
+
+          <!-- Mode Toggle and Hand/Range Input -->
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-1.5">
+              <button onclick="setPlayerMode(${idx}, 'exact')" class="text-[11px] px-2 py-0.5 rounded ${player.mode === 'exact' ? 'bg-sky-500 text-slate-950 font-bold' : 'bg-brand-bg text-slate-400'}">Cartas</button>
+              <button onclick="setPlayerMode(${idx}, 'range')" class="text-[11px] px-2 py-0.5 rounded ${player.mode === 'range' ? 'bg-emerald-500 text-slate-950 font-bold' : 'bg-brand-bg text-slate-400'}">Range</button>
+            </div>
+            <div class="flex items-center gap-1.5">
+              ${card1Html}
+              ${card2Html}
+            </div>
+          </div>
+
+          <!-- Equity Outcome Gauge Bar -->
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs font-mono">
+              <span class="text-slate-400">Equidade: <b class="text-white text-sm">${player.equity.toFixed(1)}%</b></span>
+              <span class="text-slate-400">Win: <b class="text-emerald-400">${player.win.toFixed(1)}%</b> | Tie: <b class="text-slate-300">${player.tie.toFixed(1)}%</b></span>
+            </div>
+            <div class="w-full bg-brand-bg h-2 rounded-full overflow-hidden border border-brand-border">
+              <div class="h-full bg-emerald-500 transition-all duration-300" style="width: ${player.equity}%"></div>
+            </div>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function getCardSlotHtml(cardStr, playerIdx, cardSlot, isExactMode) {
+      if (!isExactMode) {
+        return `<div class="w-7 h-9 rounded bg-brand-bg border border-brand-border text-slate-600 flex items-center justify-center font-mono text-xs">--</div>`;
+      }
+      if (!cardStr) {
+        return `
+          <button onclick="openCardPicker('player', ${cardSlot}, ${playerIdx})" class="w-7 h-9 rounded bg-brand-bg border border-dashed border-brand-border hover:border-emerald-400 flex items-center justify-center font-mono text-xs text-slate-500">
+            +
+          </button>
+        `;
+      }
+      const rank = cardStr[0];
+      const suit = cardStr[1];
+      const suitClass = SUIT_CLASSES[suit];
+      const suitSym = SUIT_SYMBOLS[suit];
+      return `
+        <button onclick="openCardPicker('player', ${cardSlot}, ${playerIdx})" class="w-7 h-9 rounded ${suitClass} border flex flex-col items-center justify-center font-mono text-xs font-bold shadow-sm">
+          <span>${rank}</span>
+          <span class="text-[10px] -mt-1">${suitSym}</span>
+        </button>
+      `;
+    }
+
+    function setActivePlayer(idx) {
+      activePlayerIndex = idx;
+      syncMatrixWithActivePlayer();
+      renderPlayers();
+    }
+
+    function setPlayerMode(idx, mode) {
+      players[idx].mode = mode;
+      renderPlayers();
+    }
+
+    function addPlayer() {
+      if (players.length >= 6) {
+        alert("Limite máximo de 6 jogadores atingido para cálculo de performance.");
+        return;
+      }
+      const newIdx = players.length;
+      const colors = ["#F59E0B", "#38BDF8", "#A855F7", "#EC4899"];
+      players.push({
+        id: newIdx,
+        name: `Vilão ${newIdx}`,
+        color: colors[newIdx - 2] || '#cbd5e1',
+        mode: "range",
+        exactHand: [null, null],
+        range: new Set(["TT+", "AJs+", "KQs", "AQo+"]),
+        equity: 0,
+        win: 0,
+        tie: 0
+      });
+      renderPlayers();
+      populateFlopzillaPlayerSelect();
+    }
+
+    function removePlayer(idx) {
+      if (players.length <= 2) return;
+      players.splice(idx, 1);
+      if (activePlayerIndex >= players.length) activePlayerIndex = players.length - 1;
+      renderPlayers();
+      syncMatrixWithActivePlayer();
+      populateFlopzillaPlayerSelect();
+    }
+
+    function resetAllPlayers() {
+      players[0].range = new Set(["AA", "KK", "QQ", "JJ", "TT", "AKs", "AQs", "AKo"]);
+      players[0].exactHand = ["As", "Kd"];
+      players[1].range = new Set(["99", "88", "77", "AJs", "ATs", "KQs", "QJs", "JTs", "AQo"]);
+      players[1].exactHand = [null, null];
+      players.splice(2);
+      activePlayerIndex = 0;
+      communityCards = [null, null, null, null, null];
+      deadCards.clear();
+      renderBoardUI();
+      syncMatrixWithActivePlayer();
+      renderPlayers();
+    }
+
+    /* ==========================================================================
+       BOARD AND DECK CARD PICKER
+       ========================================================================== */
+    function renderBoardUI() {
+      for (let i = 0; i < 5; i++) {
+        const slot = document.getElementById(`board-${i}`);
+        const cardStr = communityCards[i];
+        if (!cardStr) {
+          const names = ['Flop 1', 'Flop 2', 'Flop 3', 'Turn', 'River'];
+          slot.className = "w-10 h-14 sm:w-12 sm:h-16 rounded-lg border-2 border-dashed border-brand-border bg-brand-bg flex flex-col items-center justify-center font-bold font-mono text-base hover:border-emerald-500 transition shadow-inner";
+          slot.innerHTML = `<span class="text-xs text-slate-500 font-sans">${names[i]}</span>`;
+        } else {
+          const rank = cardStr[0];
+          const suit = cardStr[1];
+          const suitClass = SUIT_CLASSES[suit];
+          const suitSym = SUIT_SYMBOLS[suit];
+          slot.className = `w-10 h-14 sm:w-12 sm:h-16 rounded-lg border-2 ${suitClass} flex flex-col items-center justify-center font-bold font-mono text-base transition shadow-md`;
+          slot.innerHTML = `<span>${rank}</span><span class="text-sm -mt-1">${suitSym}</span>`;
+        }
+      }
+      updateFlopzillaAnalysis();
+    }
+
+    function clearBoard() {
+      communityCards = [null, null, null, null, null];
+      renderBoardUI();
+    }
+
+    function buildDeckPicker() {
+      SUITS.forEach(suit => {
+        const row = document.getElementById(`deckRow-${suit}`);
+        row.innerHTML = '';
+        RANKS.forEach(rank => {
+          const cardStr = `${rank}${suit}`;
+          const btn = document.createElement('button');
+          btn.id = `pickerCard-${cardStr}`;
+          btn.className = `w-8 h-11 sm:w-9 sm:h-12 rounded border ${SUIT_CLASSES[suit]} flex flex-col items-center justify-center font-bold font-mono text-xs hover:scale-105 active:scale-95 transition`;
+          btn.innerHTML = `<span>${rank}</span><span class="text-[10px] -mt-0.5">${SUIT_SYMBOLS[suit]}</span>`;
+          btn.onclick = () => selectCardFromPicker(cardStr);
+          row.appendChild(btn);
+        });
+      });
+    }
+
+    function openCardPicker(type, index, playerId = null) {
+      pickerTarget = { type, index, playerId };
+      const title = type === 'board' ? `Board Card #${index + 1}` : `${players[playerId].name} - Carta #${index + 1}`;
+      document.getElementById('pickerTargetTitle').innerText = title;
+
+      // Disable cards already used in board, players, or dead cards
+      const usedCards = getUsedCards(type, index, playerId);
+      SUITS.forEach(suit => {
+        RANKS.forEach(rank => {
+          const cardStr = `${rank}${suit}`;
+          const btn = document.getElementById(`pickerCard-${cardStr}`);
+          if (btn) {
+            if (usedCards.has(cardStr)) {
+              btn.disabled = true;
+              btn.classList.add('opacity-20', 'cursor-not-allowed');
+            } else {
+              btn.disabled = false;
+              btn.classList.remove('opacity-20', 'cursor-not-allowed');
+            }
+          }
+        });
+      });
+
+      document.getElementById('cardPickerModal').classList.remove('hidden');
+    }
+
+    function closeCardPicker() {
+      document.getElementById('cardPickerModal').classList.add('hidden');
+    }
+
+    function selectCardFromPicker(cardStr) {
+      if (pickerTarget.type === 'board') {
+        communityCards[pickerTarget.index] = cardStr;
+        renderBoardUI();
+      } else if (pickerTarget.type === 'player') {
+        players[pickerTarget.playerId].exactHand[pickerTarget.index] = cardStr;
+        renderPlayers();
+      }
+      closeCardPicker();
+    }
+
+    function clearSelectedPickerSlot() {
+      if (pickerTarget.type === 'board') {
+        communityCards[pickerTarget.index] = null;
+        renderBoardUI();
+      } else if (pickerTarget.type === 'player') {
+        players[pickerTarget.playerId].exactHand[pickerTarget.index] = null;
+        renderPlayers();
+      }
+      closeCardPicker();
+    }
+
+    function getUsedCards(excludeType = null, excludeIndex = null, excludePlayer = null) {
+      const set = new Set(deadCards);
+      communityCards.forEach((c, idx) => {
+        if (c && !(excludeType === 'board' && excludeIndex === idx)) set.add(c);
+      });
+      players.forEach((p, pIdx) => {
+        if (p.mode === 'exact') {
+          p.exactHand.forEach((c, cIdx) => {
+            if (c && !(excludeType === 'player' && excludeIndex === cIdx && excludePlayer === pIdx)) {
+              set.add(c);
+            }
+          });
+        }
+      });
+      return set;
+    }
+
+    // Dead Cards Management
+    function openDeadCardModal() {
+      const grid = document.getElementById('deadCardGrid');
+      grid.innerHTML = '';
+      SUITS.forEach(suit => {
+        const row = document.createElement('div');
+        row.className = "flex items-center gap-1 overflow-x-auto pb-1";
+        RANKS.forEach(rank => {
+          const c = `${rank}${suit}`;
+          const btn = document.createElement('button');
+          const isDead = deadCards.has(c);
+          btn.className = `w-8 h-10 rounded border ${SUIT_CLASSES[suit]} font-mono text-xs font-bold flex flex-col items-center justify-center ${
+            isDead ? 'ring-2 ring-red-500 opacity-60' : ''
+          }`;
+          btn.innerHTML = `<span>${rank}</span><span class="text-[9px]">${SUIT_SYMBOLS[suit]}</span>`;
+          btn.onclick = () => {
+            if (deadCards.has(c)) deadCards.delete(c);
+            else deadCards.add(c);
+            openDeadCardModal();
+            updateDeadCardsDisplay();
+          };
+          row.appendChild(btn);
+        });
+        grid.appendChild(row);
+      });
+      document.getElementById('deadCardModal').classList.remove('hidden');
+    }
+
+    function closeDeadCardModal() {
+      document.getElementById('deadCardModal').classList.add('hidden');
+    }
+
+    function clearAllDeadCards() {
+      deadCards.clear();
+      updateDeadCardsDisplay();
+      openDeadCardModal();
+    }
+
+    function updateDeadCardsDisplay() {
+      const label = document.getElementById('deadCardsDisplay');
+      if (deadCards.size === 0) {
+        label.innerText = 'Nenhuma';
+      } else {
+        label.innerText = `${deadCards.size} cartas (${Array.from(deadCards).join(', ')})`;
+      }
+    }
+
+    /* ==========================================================================
+       FAST 7-CARD POKER EVALUATOR & MONTE CARLO ENGINE
+       ========================================================================== */
+    // Card representation: card string "As", "Td", "2c" -> card object
+    function parseCard(c) {
+      return {
+        rank: RANKS.indexOf(c[0]),
+        suit: c[1]
+      };
+    }
+
+    // Hand Evaluator returns integer score (higher is better)
+    // Hand Categories:
+    // 8: Straight Flush, 7: Quads, 6: Full House, 5: Flush, 4: Straight, 3: Trips, 2: Two Pair, 1: Pair, 0: High Card
+    function evaluate7Cards(cards) {
+      // cards: array of 7 parsed card objects { rank: 0..12, suit: 's'..'c' }
+      const ranksCount = new Uint8Array(13);
+      const suitsCount = { 's': 0, 'h': 0, 'd': 0, 'c': 0 };
+      const suitCards = { 's': [], 'h': [], 'd': [], 'c': [] };
+
+      for (let i = 0; i < cards.length; i++) {
+        const c = cards[i];
+        ranksCount[c.rank]++;
+        suitsCount[c.suit]++;
+        suitCards[c.suit].push(c.rank);
+      }
+
+      // Check Flush & Straight Flush
+      for (const s of SUITS) {
+        if (suitsCount[s] >= 5) {
+          const sRanks = suitCards[s].sort((a, b) => b - a);
+          // Check straight flush in sRanks
+          const sfHigh = getStraightHighRank(sRanks);
+          if (sfHigh !== -1) {
+            return 8000000 + sfHigh;
+          }
+          // Regular flush score
+          return 5000000 + (sRanks[0] << 16) + (sRanks[1] << 12) + (sRanks[2] << 8) + (sRanks[3] << 4) + sRanks[4];
+        }
+      }
+
+      // Find multiples: 4-kind, 3-kind, pairs
+      let quads = -1, trips = -1, trips2 = -1;
+      const pairs = [];
+
+      for (let r = 12; r >= 0; r--) {
+        const count = ranksCount[r];
+        if (count === 4) {
+          quads = r;
+        } else if (count === 3) {
+          if (trips === -1) trips = r;
+          else if (trips2 === -1) trips2 = r;
+        } else if (count === 2) {
+          pairs.push(r);
+        }
+      }
+
+      // Four of a kind
+      if (quads !== -1) {
+        let kicker = -1;
+        for (let r = 12; r >= 0; r--) {
+          if (r !== quads && ranksCount[r] > 0) { kicker = r; break; }
+        }
+        return 7000000 + (quads << 4) + kicker;
+      }
+
+      // Full House (trips + pair or trips + trips2)
+      if (trips !== -1 && (pairs.length > 0 || trips2 !== -1)) {
+        const fhPair = trips2 !== -1 ? Math.max(trips2, pairs[0] || -1) : pairs[0];
+        return 6000000 + (trips << 4) + fhPair;
+      }
+
+      // Straight
+      const presentRanks = [];
+      for (let r = 12; r >= 0; r--) {
+        if (ranksCount[r] > 0) presentRanks.push(r);
+      }
+      const straightHigh = getStraightHighRank(presentRanks);
+      if (straightHigh !== -1) {
+        return 4000000 + straightHigh;
+      }
+
+      // Three of a kind
+      if (trips !== -1) {
+        const kickers = presentRanks.filter(r => r !== trips).slice(0, 2);
+        return 3000000 + (trips << 8) + (kickers[0] << 4) + (kickers[1] || 0);
+      }
+
+      // Two Pair
+      if (pairs.length >= 2) {
+        const p1 = pairs[0];
+        const p2 = pairs[1];
+        let kicker = -1;
+        for (let r = 12; r >= 0; r--) {
+          if (r !== p1 && r !== p2 && ranksCount[r] > 0) { kicker = r; break; }
+        }
+        return 2000000 + (p1 << 8) + (p2 << 4) + kicker;
+      }
+
+      // One Pair
+      if (pairs.length === 1) {
+        const p = pairs[0];
+        const kickers = presentRanks.filter(r => r !== p).slice(0, 3);
+        return 1000000 + (p << 12) + (kickers[0] << 8) + (kickers[1] << 4) + (kickers[2] || 0);
+      }
+
+      // High Card
+      const top5 = presentRanks.slice(0, 5);
+      return (top5[0] << 16) + (top5[1] << 12) + (top5[2] << 8) + (top5[3] << 4) + (top5[4] || 0);
+    }
+
+    function getStraightHighRank(uniqueSortedDescRanks) {
+      if (uniqueSortedDescRanks.length < 5) return -1;
+      // Add Ace as -1 if present for Ace-low 5-high straight (5-4-3-2-A)
+      const list = [...uniqueSortedDescRanks];
+      if (list.includes(12)) list.push(-1);
+
+      let consecutive = 1;
+      for (let i = 0; i < list.length - 1; i++) {
+        if (list[i] - list[i + 1] === 1) {
+          consecutive++;
+          if (consecutive === 5) {
+            return list[i - 3]; // The top card of the 5-card straight
+          }
+        } else {
+          consecutive = 1;
+        }
+      }
+      return -1;
+    }
+
+    // Convert hand notation (e.g. "AKs", "TT", "AQo") into concrete pairs of cards
+    function expandRangeToCardPairs(rangeSet, deadSet) {
+      const combos = [];
+      rangeSet.forEach(notation => {
+        if (notation.length === 2) {
+          // Pocket Pair e.g. "AA"
+          const r = notation[0];
+          for (let i = 0; i < 4; i++) {
+            for (let j = i + 1; j < 4; j++) {
+              const c1 = `${r}${SUITS[i]}`;
+              const c2 = `${r}${SUITS[j]}`;
+              if (!deadSet.has(c1) && !deadSet.has(c2)) {
+                combos.push([c1, c2]);
+              }
+            }
+          }
+        } else if (notation.endsWith('s')) {
+          // Suited e.g. "AKs"
+          const r1 = notation[0];
+          const r2 = notation[1];
+          for (const s of SUITS) {
+            const c1 = `${r1}${s}`;
+            const c2 = `${r2}${s}`;
+            if (!deadSet.has(c1) && !deadSet.has(c2)) {
+              combos.push([c1, c2]);
+            }
+          }
+        } else if (notation.endsWith('o')) {
+          // Offsuit e.g. "AKo"
+          const r1 = notation[0];
+          const r2 = notation[1];
+          for (let i = 0; i < 4; i++) {
+            for (let j = 0; j < 4; j++) {
+              if (i !== j) {
+                const c1 = `${r1}${SUITS[i]}`;
+                const c2 = `${r2}${SUITS[j]}`;
+                if (!deadSet.has(c1) && !deadSet.has(c2)) {
+                  combos.push([c1, c2]);
+                }
+              }
+            }
+          }
+        }
+      });
+      return combos;
+    }
+
+    /* Asynchronous Chunked Monte Carlo Simulation */
+    let isCalculating = false;
+
+    function runEquityCalculation() {
+      if (isCalculating) return;
+
+      const calcBtn = document.getElementById('calcBtn');
+      const progressWrapper = document.getElementById('simulationProgressWrapper');
+      const progressBar = document.getElementById('simulationProgressBar');
+      const progressPct = document.getElementById('progressPercentageText');
+
+      // Build 52-card full deck
+      const fullDeck = [];
+      SUITS.forEach(s => RANKS.forEach(r => fullDeck.push(`${r}${s}`)));
+
+      // Validate community cards
+      const activeBoard = communityCards.filter(Boolean);
+      const deadSet = new Set(deadCards);
+      activeBoard.forEach(c => deadSet.add(c));
+
+      // Build player combo pools
+      const playerPools = [];
+      for (let i = 0; i < players.length; i++) {
+        const p = players[i];
+        if (p.mode === 'exact') {
+          if (!p.exactHand[0] || !p.exactHand[1]) {
+            alert(`O jogador ${p.name} está em modo de cartas exatas mas não possui as 2 cartas definidas.`);
+            return;
+          }
+          playerPools.push([[p.exactHand[0], p.exactHand[1]]]);
+        } else {
+          if (p.range.size === 0) {
+            alert(`O range de ${p.name} está vazio. Selecione mãos na matriz.`);
+            return;
+          }
+          const expanded = expandRangeToCardPairs(p.range, deadSet);
+          if (expanded.length === 0) {
+            alert(`Nenhum combo disponível para o range de ${p.name} considerando as cartas mortas/board.`);
+            return;
+          }
+          playerPools.push(expanded);
+        }
+      }
+
+      isCalculating = true;
+      calcBtn.disabled = true;
+      calcBtn.classList.add('opacity-50', 'cursor-not-allowed');
+      progressWrapper.classList.remove('hidden');
+
+      const TOTAL_SIMULATIONS = 25000;
+      const CHUNK_SIZE = 2500;
+      let completedSims = 0;
+
+      const playerWins = new Float64Array(players.length);
+      const playerTies = new Float64Array(players.length);
+
+      function runChunk() {
+        const targetSims = Math.min(completedSims + CHUNK_SIZE, TOTAL_SIMULATIONS);
+
+        while (completedSims < targetSims) {
+          // 1. Pick hands for each player without collisions
+          const usedInSim = new Set(deadSet);
+          const chosenHands = [];
+          let collision = false;
+
+          for (let pIdx = 0; pIdx < players.length; pIdx++) {
+            const pool = playerPools[pIdx];
+            // Random pick
+            let attempts = 0;
+            let pair = null;
+            while (attempts < 20) {
+              const candidate = pool[Math.floor(Math.random() * pool.length)];
+              if (!usedInSim.has(candidate[0]) && !usedInSim.has(candidate[1])) {
+                pair = candidate;
+                break;
+              }
+              attempts++;
+            }
+            if (!pair) {
+              collision = true;
+              break;
+            }
+            usedInSim.add(pair[0]);
+            usedInSim.add(pair[1]);
+            chosenHands.push(pair);
+          }
+
+          if (collision) {
+            continue; // Retry sample
+          }
+
+          // 2. Complete board up to 5 cards from remaining deck
+          const remainingDeck = [];
+          for (let k = 0; k < fullDeck.length; k++) {
+            if (!usedInSim.has(fullDeck[k])) {
+              remainingDeck.push(fullDeck[k]);
+            }
+          }
+
+          const simBoard = [...activeBoard];
+          while (simBoard.length < 5) {
+            const rndIdx = Math.floor(Math.random() * remainingDeck.length);
+            simBoard.push(remainingDeck.splice(rndIdx, 1)[0]);
+          }
+
+          // 3. Evaluate 7-card score for each player
+          const parsedBoard = simBoard.map(parseCard);
+          let highestScore = -1;
+          let winners = [];
+
+          for (let pIdx = 0; pIdx < players.length; pIdx++) {
+            const sevenCards = [
+              parseCard(chosenHands[pIdx][0]),
+              parseCard(chosenHands[pIdx][1]),
+              ...parsedBoard
+            ];
+            const score = evaluate7Cards(sevenCards);
+
+            if (score > highestScore) {
+              highestScore = score;
+              winners = [pIdx];
+            } else if (score === highestScore) {
+              winners.push(pIdx);
+            }
+          }
+
+          if (winners.length === 1) {
+            playerWins[winners[0]]++;
+          } else {
+            winners.forEach(w => { playerTies[w] += 1 / winners.length; });
+          }
+
+          completedSims++;
+        }
+
+        const pct = Math.round((completedSims / TOTAL_SIMULATIONS) * 100);
+        progressBar.style.width = `${pct}%`;
+        progressPct.innerText = `${pct}%`;
+
+        if (completedSims < TOTAL_SIMULATIONS) {
+          setTimeout(runChunk, 0);
+        } else {
+          // Finished! Update player states
+          for (let i = 0; i < players.length; i++) {
+            const wPct = (playerWins[i] / TOTAL_SIMULATIONS) * 100;
+            const tPct = (playerTies[i] / TOTAL_SIMULATIONS) * 100;
+            players[i].win = wPct;
+            players[i].tie = tPct;
+            players[i].equity = wPct + tPct;
+          }
+          renderPlayers();
+          isCalculating = false;
+          calcBtn.disabled = false;
+          calcBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+          setTimeout(() => progressWrapper.classList.add('hidden'), 500);
+          updateFlopzillaAnalysis();
+        }
+      }
+
+      runChunk();
+    }
+
+    /* ==========================================================================
+       FLOPZILLA BREAKDOWN ENGINE (Made hands & Draws)
+       ========================================================================== */
+    function populateFlopzillaPlayerSelect() {
+      const select = document.getElementById('flopzillaPlayerSelector');
+      select.innerHTML = '';
+      players.forEach((p, idx) => {
+        const opt = document.createElement('option');
+        opt.value = idx;
+        opt.innerText = `${p.name} (${p.mode === 'range' ? p.range.size + ' mãos' : 'Exata'})`;
+        select.appendChild(opt);
+      });
+    }
+
+    function updateFlopzillaAnalysis() {
+      const playerIdx = parseInt(document.getElementById('flopzillaPlayerSelector')?.value || '0');
+      const player = players[playerIdx] || players[0];
+      const boardCards = communityCards.filter(Boolean);
+
+      // Summaries
+      const rangeSummary = document.getElementById('flopzillaRangeSummary');
+      const boardSummary = document.getElementById('flopzillaBoardSummary');
+      if (rangeSummary) rangeSummary.innerText = player.mode === 'range' ? `${player.range.size} mãos selecionadas` : `${player.exactHand.join(' ')}`;
+      if (boardSummary) boardSummary.innerText = boardCards.length > 0 ? boardCards.join(' ') : 'Sem cartas (Flop vazio)';
+
+      const madeDiv = document.getElementById('madeHandsBreakdown');
+      const drawsDiv = document.getElementById('drawsBreakdown');
+      if (!madeDiv || !drawsDiv) return;
+
+      if (boardCards.length < 3) {
+        madeDiv.innerHTML = `<div class="text-xs text-slate-500 italic p-3">Insira ao menos as 3 cartas do Flop no board para gerar o breakdown estatístico.</div>`;
+        drawsDiv.innerHTML = `<div class="text-xs text-slate-500 italic p-3">Projetos de Flush e Sequência exigem cartas de Flop/Turn.</div>`;
+        return;
+      }
+
+      // Generate all available combos for this player against the board
+      const deadSet = new Set(deadCards);
+      boardCards.forEach(c => deadSet.add(c));
+
+      let combos = [];
+      if (player.mode === 'exact' && player.exactHand[0] && player.exactHand[1]) {
+        combos = [player.exactHand];
+      } else {
+        combos = expandRangeToCardPairs(player.range, deadSet);
+      }
+
+      if (combos.length === 0) {
+        madeDiv.innerHTML = `<div class="text-xs text-red-400 p-2">Nenhum combo possível no range atual.</div>`;
+        drawsDiv.innerHTML = ``;
+        return;
+      }
+
+      document.getElementById('flopzillaTotalCombosHit').innerText = `${combos.length} combos testados`;
+
+      // Stats counters
+      const stats = {
+        straightFlush: 0,
+        quads: 0,
+        fullHouse: 0,
+        flush: 0,
+        straight: 0,
+        trips: 0,
+        twoPair: 0,
+        overpair: 0,
+        topPair: 0,
+        midLowPair: 0,
+        highCard: 0,
+        flushDraw: 0,
+        oesd: 0,
+        gutshot: 0
+      };
+
+      const parsedBoard = boardCards.map(parseCard);
+      const boardRanksSorted = parsedBoard.map(c => c.rank).sort((a, b) => b - a);
+      const topBoardRank = boardRanksSorted[0];
+
+      combos.forEach(pair => {
+        const full7 = [parseCard(pair[0]), parseCard(pair[1]), ...parsedBoard];
+        const score = evaluate7Cards(full7);
+        const p1 = parseCard(pair[0]);
+        const p2 = parseCard(pair[1]);
+
+        if (score >= 8000000) stats.straightFlush++;
+        else if (score >= 7000000) stats.quads++;
+        else if (score >= 6000000) stats.fullHouse++;
+        else if (score >= 5000000) stats.flush++;
+        else if (score >= 4000000) stats.straight++;
+        else if (score >= 3000000) stats.trips++;
+        else if (score >= 2000000) stats.twoPair++;
+        else if (score >= 1000000) {
+          const pairRank = (score - 1000000) >> 12;
+          if (p1.rank === p2.rank && p1.rank > topBoardRank) {
+            stats.overpair++;
+          } else if (pairRank === topBoardRank) {
+            stats.topPair++;
+          } else {
+            stats.midLowPair++;
+          }
+        } else {
+          stats.highCard++;
+        }
+
+        // Draw analysis (FD, OESD, Gutshot)
+        if (score < 5000000) {
+          // Check Flush Draw (4 cards of same suit)
+          const suitsCount = { 's': 0, 'h': 0, 'd': 0, 'c': 0 };
+          full7.forEach(c => suitsCount[c.suit]++);
+          if (Object.values(suitsCount).some(cnt => cnt === 4)) {
+            stats.flushDraw++;
+          }
+        }
+
+        if (score < 4000000) {
+          // Check Straight Draws
+          const uniqueRanks = Array.from(new Set(full7.map(c => c.rank))).sort((a, b) => a - b);
+          let maxConsecutive = 1;
+          for (let i = 0; i < uniqueRanks.length - 1; i++) {
+            if (uniqueRanks[i + 1] - uniqueRanks[i] === 1) maxConsecutive++;
+          }
+          if (maxConsecutive === 4) stats.oesd++;
+          else if (maxConsecutive === 3) stats.gutshot++;
+        }
+      });
+
+      const total = combos.length;
+      madeDiv.innerHTML = `
+        ${renderStatRow('Straight Flush', stats.straightFlush, total, '#10B981')}
+        ${renderStatRow('Quadra (Four of a Kind)', stats.quads, total, '#10B981')}
+        ${renderStatRow('Full House', stats.fullHouse, total, '#059669')}
+        ${renderStatRow('Flush (Cor)', stats.flush, total, '#0ea5e9')}
+        ${renderStatRow('Sequência (Straight)', stats.straight, total, '#38bdf8')}
+        ${renderStatRow('Trinca (Set / Trips)', stats.trips, total, '#f59e0b')}
+        ${renderStatRow('Dois Pares (Two Pair)', stats.twoPair, total, '#fbbf24')}
+        ${renderStatRow('Overpair (Par Maior)', stats.overpair, total, '#a855f7')}
+        ${renderStatRow('Top Pair', stats.topPair, total, '#c084fc')}
+        ${renderStatRow('Middle / Low Pair', stats.midLowPair, total, '#94a3b8')}
+        ${renderStatRow('Carta Alta (No Made Hand)', stats.highCard, total, '#64748b')}
+      `;
+
+      drawsDiv.innerHTML = `
+        ${renderStatRow('Flush Draw (4 cartas de Naipe)', stats.flushDraw, total, '#38bdf8')}
+        ${renderStatRow('OESD (Ponta Aberta)', stats.oesd, total, '#34d399')}
+        ${renderStatRow('Gutshot (Broca)', stats.gutshot, total, '#fbbf24')}
+      `;
+    }
+
+    function renderStatRow(title, count, total, colorHex) {
+      const pct = ((count / total) * 100).toFixed(1);
+      return `
+        <div class="space-y-0.5">
+          <div class="flex justify-between text-[11px] font-mono">
+            <span class="text-slate-300">${title}</span>
+            <span class="text-slate-400"><b class="text-white">${pct}%</b> (${count})</span>
+          </div>
+          <div class="w-full bg-brand-bg h-1.5 rounded-full overflow-hidden border border-brand-border/40">
+            <div class="h-full rounded-full transition-all duration-300" style="width: ${pct}%; background-color: ${colorHex}"></div>
+          </div>
+        </div>
+      `;
+    }
+
+    /* ==========================================================================
+       EV, POT ODDS & ALPHA LAB
+       ========================================================================== */
+    function calculateEVAndOdds() {
+      const pot = parseFloat(document.getElementById('inputPotSize').value) || 0;
+      const bet = parseFloat(document.getElementById('inputBetSize').value) || 0;
+      const call = parseFloat(document.getElementById('inputCallAmount').value) || 0;
+      const equityPct = parseFloat(document.getElementById('inputHeroEquity').value) || 0;
+
+      const equity = equityPct / 100;
+      const finalPot = pot + bet + call;
+
+      // Pot odds = Call / (Pot + Bet + Call)
+      const potOddsPct = finalPot > 0 ? (call / finalPot) * 100 : 0;
+      const ratio = call > 0 ? ((pot + bet) / call).toFixed(2) : '0';
+
+      // EV = (Equity * FinalPot) - Call
+      const ev = (equity * finalPot) - call;
+
+      document.getElementById('resPotOddsPercent').innerText = `${potOddsPct.toFixed(1)}%`;
+      document.getElementById('resPotOddsRatio').innerText = `${ratio} para 1`;
+      document.getElementById('resBreakEvenEquity').innerText = `${potOddsPct.toFixed(1)}%`;
+
+      const evDisplay = document.getElementById('resCallEV');
+      const badge = document.getElementById('evVerdictBadge');
+      const explanation = document.getElementById('resCallExplanation');
+
+      if (ev >= 0) {
+        evDisplay.innerText = `+$${ev.toFixed(2)}`;
+        evDisplay.className = "text-3xl font-extrabold font-mono text-emerald-400 mt-1";
+        badge.innerText = "+EV (Lucrativo)";
+        badge.className = "px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30";
+        explanation.innerText = `Como sua equidade (${equityPct.toFixed(1)}%) supera as pot odds necessárias (${potOddsPct.toFixed(1)}%), o call tem expectativa positiva de ganho contínuo.`;
+      } else {
+        evDisplay.innerText = `-$${Math.abs(ev).toFixed(2)}`;
+        evDisplay.className = "text-3xl font-extrabold font-mono text-ruby mt-1";
+        badge.innerText = "-EV (Perda de Fichas)";
+        badge.className = "px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-red-500/20 text-red-400 border border-red-500/30";
+        explanation.innerText = `Sua equidade (${equityPct.toFixed(1)}%) está abaixo da exigência matemática (${potOddsPct.toFixed(1)}%). O call custa -$${Math.abs(ev).toFixed(2)} a cada ocorrência.`;
+      }
+    }
+
+    function syncEquityFromHero() {
+      const heroEq = players[0].equity || 33.3;
+      document.getElementById('inputHeroEquity').value = heroEq.toFixed(1);
+      calculateEVAndOdds();
+    }
+
+    function calculateFoldEquity() {
+      const risk = parseFloat(document.getElementById('inputBluffRisk').value) || 0;
+      const reward = parseFloat(document.getElementById('inputBluffReward').value) || 0;
+      if (risk + reward <= 0) return;
+
+      const alpha = (risk / (risk + reward)) * 100;
+      document.getElementById('alphaFormulaDisplay').innerText = `Alpha: ${alpha.toFixed(1)}%`;
+      document.getElementById('feRequiredDisplay').innerText = `${alpha.toFixed(1)}%`;
+    }
+
+    /* ==========================================================================
+       ICM & PUSH/FOLD STUDIO (Malmuth-Harville Model)
+       ========================================================================== */
+    function resetICMDefaults() {
+      document.getElementById('icmPrize1').value = 5000;
+      document.getElementById('icmPrize2').value = 3000;
+      document.getElementById('icmPrize3').value = 2000;
+      document.getElementById('icmPrize4').value = 1000;
+
+      document.getElementById('icmStack1').value = 45000;
+      document.getElementById('icmStack2').value = 30000;
+      document.getElementById('icmStack3').value = 15000;
+      document.getElementById('icmStack4').value = 10000;
+      calculateICM();
+    }
+
+    function calculateICM() {
+      const prizes = [
+        parseFloat(document.getElementById('icmPrize1').value) || 0,
+        parseFloat(document.getElementById('icmPrize2').value) || 0,
+        parseFloat(document.getElementById('icmPrize3').value) || 0,
+        parseFloat(document.getElementById('icmPrize4').value) || 0
+      ];
+
+      const stacks = [
+        parseFloat(document.getElementById('icmStack1').value) || 0,
+        parseFloat(document.getElementById('icmStack2').value) || 0,
+        parseFloat(document.getElementById('icmStack3').value) || 0,
+        parseFloat(document.getElementById('icmStack4').value) || 0
+      ];
+
+      const totalChips = stacks.reduce((a, b) => a + b, 0);
+      const totalPrize = prizes.reduce((a, b) => a + b, 0);
+      document.getElementById('icmTotalPrizeLabel').innerText = `$${totalPrize.toLocaleString()}`;
+
+      if (totalChips <= 0) return;
+
+      const n = stacks.length;
+      const equities = new Float64Array(n);
+
+      // Harville multi-position probability recursion
+      // Probability player i takes 1st place = S_i / Total
+      for (let i = 0; i < n; i++) {
+        const p1 = stacks[i] / totalChips;
+        equities[i] += p1 * prizes[0];
+
+        // 2nd place
+        for (let j = 0; j < n; j++) {
+          if (j === i) continue;
+          const p2 = p1 * (stacks[j] / (totalChips - stacks[i]));
+          equities[j] += p2 * prizes[1];
+
+          // 3rd place
+          for (let k = 0; k < n; k++) {
+            if (k === i || k === j) continue;
+            const p3 = p2 * (stacks[k] / (totalChips - stacks[i] - stacks[j]));
+            equities[k] += p3 * prizes[2];
+
+            // 4th place
+            for (let m = 0; m < n; m++) {
+              if (m === i || m === j || m === k) continue;
+              const p4 = p3 * (stacks[m] / (totalChips - stacks[i] - stacks[j] - stacks[k]));
+              equities[m] += p4 * prizes[3];
+            }
+          }
+        }
+      }
+
+      // Populate table
+      const tbody = document.getElementById('icmResultsTableBody');
+      tbody.innerHTML = '';
+
+      for (let i = 0; i < n; i++) {
+        const chipPct = ((stacks[i] / totalChips) * 100).toFixed(1);
+        const cEV_USD = (stacks[i] / totalChips) * totalPrize;
+        const icmUSD = equities[i];
+        const diff = icmUSD - cEV_USD;
+
+        const row = document.createElement('tr');
+        row.className = i === 0 ? "bg-emerald-500/10 font-bold" : "";
+        row.innerHTML = `
+          <td class="py-2.5 px-2 text-white flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full ${i === 0 ? 'bg-emerald-400' : 'bg-slate-500'}"></span>
+            ${i === 0 ? 'Hero (Você)' : `Jogador ${i + 1}`}
+          </td>
+          <td class="py-2.5 px-2 text-slate-300">${stacks[i].toLocaleString()}</td>
+          <td class="py-2.5 px-2 text-slate-400">${chipPct}%</td>
+          <td class="py-2.5 px-2 text-right font-bold ${diff >= 0 ? 'text-emerald-400' : 'text-amber-400'}">
+            $${icmUSD.toFixed(2)}
+          </td>
+          <td class="py-2.5 px-2 text-right ${diff >= 0 ? 'text-emerald-400' : 'text-ruby'}">
+            ${diff >= 0 ? '+' : ''}$${diff.toFixed(2)}
+          </td>
+        `;
+        tbody.appendChild(row);
+      }
+    }
+
+    function updatePushFoldAdvice() {
+      const bb = parseInt(document.getElementById('pfBBInput').value) || 10;
+      const box = document.getElementById('pushFoldAdviceBox');
+
+      if (bb <= 5) {
+        box.innerHTML = `
+          <div class="text-ruby font-bold flex items-center gap-1 mb-1">
+            <i class="ph ph-warning"></i> Zona Crítica (< 5 BBs)
+          </div>
+          <p>Shove com <b>qualquer Ás, qualquer Par, qualquer Rei suited e broadways</b> (Range ~45-55% do BTN/SB). O fold equity é diminuto, mas a equidade de sobrevivência exige ir all-in sem hesitação.</p>
+        `;
+      } else if (bb <= 10) {
+        box.innerHTML = `
+          <div class="text-amber-400 font-bold flex items-center gap-1 mb-1">
+            <i class="ph ph-lightning"></i> Push/Fold Padrão ICMIZER (6 a 10 BBs)
+          </div>
+          <p>Estratégia pura de All-In ou Fold. <b>Shove Recomendado BTN:</b> 22+, A2s+, A7o+, K9s+, KTo+, QTs+, JTs, 98s (~28% das mãos). Evite calls contra shoves alheios a menos que possua TT+ ou AK.</p>
+        `;
+      } else if (bb <= 15) {
+        box.innerHTML = `
+          <div class="text-sky-400 font-bold flex items-center gap-1 mb-1">
+            <i class="ph ph-shield"></i> Zona de Reshove / Re-steal (11 a 15 BBs)
+          </div>
+          <p>Ranges de 3-bet All-in sobre opens de posição final tornam-se extremamente lucrativos. <b>Shove BTN:</b> 22-88, A2s-A9s, KJs, QJs (mãos que maximizam equidade de fold e possuem cartas vivas se pagas).</p>
+        `;
+      } else {
+        box.innerHTML = `
+          <div class="text-emerald-400 font-bold flex items-center gap-1 mb-1">
+            <i class="ph ph-check-circle"></i> Stack Confortável (> 15 BBs)
+          </div>
+          <p>Você possui margem para <b>Min-Raise/Fold</b> pré-flop e jogo pós-flop. Shoves diretos de 16+ BBs entregam valor desnecessário em fichas e são exploráveis por oponentes atentos.</p>
+        `;
+      }
+    }
+  </script>
+</body>
+</html>
